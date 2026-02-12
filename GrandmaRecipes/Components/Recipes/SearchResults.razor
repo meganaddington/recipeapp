@@ -1,0 +1,126 @@
+﻿@using GrandmaRecipes.Application.Models
+@inject GrandmaRecipes.Application.Contracts.IRecipeService RecipeService
+
+@if(IsLoading)
+{
+    <div class="alert alert-info">Loading recipes...</div>
+}
+else if (Results?.Items.Count == 0)
+{
+    <div class="alert alert-warning">No recipes found.</div>
+}
+else if (Results is not null)
+{
+    #region Pageination
+    if (Results.TotalPages > 1)
+    {
+        <nav class="mt-4">
+            <ul class="pagination justify-content-center">
+
+                <li class="page-item @(Page <= 1 ? "disabled" : "")">
+                    <a class="page-link" href="@BuildUrl(Page - 1)">Prev</a>
+                </li>
+
+                @for (int i = 1; i <= Results.TotalPages; i++)
+                {
+                    <li class="page-item @(i == Page ? "active" : "")">
+                        <a class="page-link" href="@BuildUrl(i)">@i</a>
+                    </li>
+                }
+
+                <li class="page-item @(Page >= Results.TotalPages ? "disabled" : "")">
+                    <a class="page-link" href="@BuildUrl(Page + 1)">Next</a>
+                </li>
+
+            </ul>
+        </nav>
+    }
+    #endregion
+
+    <div class="row g-3">
+        @foreach (var r in Results.Items)
+        {
+            <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+                <div class="card h-100 shadow-sm">
+                    @if (!string.IsNullOrWhiteSpace(r.ImagePath))
+                    {
+                        <img src="@r.ImagePath" class="card-img-top" style="height:120px; object-fit:cover;" />
+                    }
+
+                    <div class="card-body d-flex flex-column">
+                        <h5 class="card-title">@r.Title</h5>
+
+                        @if (!string.IsNullOrWhiteSpace(r.Description))
+                        {
+                            <p class="card-text text-muted" style="display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;">
+                                @r.Description
+                            </p>
+                        }
+
+                        <div class="mt-auto d-flex justify-content-between align-items-center">
+                            <small class="text-muted">
+                                @r.CreatedDateUtc.ToLocalTime().ToString("MMM d, yyyy")
+                            </small>
+
+                            <a class="btn btn-sm btn-primary" href="@($"/recipe/{r.RecipeId}")">
+                                View
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Q { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public int? PageQuery { get; set; }
+
+    private bool IsLoading;
+    private int Page = 1;
+    private const int PageSize = 6;
+
+    private PagedResult<RecipeListItem>? Results;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Page = (PageQuery.HasValue && PageQuery.Value > 0)
+            ? PageQuery.Value
+            : 1;
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        IsLoading = true;
+
+        Results = await RecipeService.SearchAsync(new RecipeQuery
+            {
+                Q = string.IsNullOrWhiteSpace(Q) ? null : Q.Trim(),
+                Page = Page,
+                PageSize = PageSize,
+                Sort = "newest"
+            });
+
+        IsLoading = false;
+    }
+
+    private string BuildUrl(int page)
+    {
+        page = Math.Max(1, page);
+
+        var qPart = string.IsNullOrWhiteSpace(Q)
+            ? ""
+            : $"q={Uri.EscapeDataString(Q)}&";
+
+        return page == 1
+            ? $"/?{qPart}".TrimEnd('&', '?')
+            : $"/?{qPart}page={page}";
+    }
+}
+

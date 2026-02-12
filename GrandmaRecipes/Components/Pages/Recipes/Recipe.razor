@@ -1,0 +1,9 @@
+﻿@page "/recipe/{Id:guid}"
+
+<h3 class="mb-3">View Recipe</h3>
+
+<GrandmaRecipes.Web.Components.Recipes.ViewRecipe Id="Id" />
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+}

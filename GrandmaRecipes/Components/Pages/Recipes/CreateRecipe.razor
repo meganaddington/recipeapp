@@ -1,0 +1,208 @@
+﻿@page "/create"
+@rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using GrandmaRecipes.Application.Contracts
+@using GrandmaRecipes.Application.Models
+@inject IRecipeService RecipeService
+@inject NavigationManager Nav
+@inject IWebHostEnvironment Env
+@inject GrandmaRecipes.Web.Services.PageTitleService TitleService
+
+<h3 class="mb-3">Enter Recipe</h3>
+
+<EditForm Model="Model" OnValidSubmit="HandleValidSubmit">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <label class="form-label">Title</label>
+            <InputText class="form-control" @bind-Value="Model.Title" />
+        </div>
+
+        <div class="col-12">
+            <label class="form-label">Description</label>
+            <InputTextArea class="form-control" rows="3" @bind-Value="Model.Description" />
+        </div>
+
+        <div class="col-12">
+            <label class="form-label">Instructions</label>
+            <InputTextArea class="form-control" rows="6" @bind-Value="Model.Instructions" />
+        </div>
+
+        <div class="col-12">
+            <label class="form-label">Image (optional)</label>
+            <InputFile OnChange="OnImageSelected" />
+            @if (!string.IsNullOrWhiteSpace(PreviewImagePath))
+            {
+                <div class="mt-2">
+                    <img src="@PreviewImagePath" style="max-height:200px; border-radius:8px;" />
+                </div>
+            }
+        </div>
+
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="mb-0">Ingredients</h5>
+                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="AddIngredient">
+                    + Add Ingredient
+                </button>
+            </div>
+
+            @if (Model.Ingredients.Count == 0)
+            {
+                <div class="alert alert-warning">Add at least one ingredient.</div>
+            }
+            else
+            {
+                <div class="list-group">
+                    @for (var i = 0; i < Model.Ingredients.Count; i++)
+                    {
+                        var index = i;
+
+                        <div class="list-group-item" @key="Model.Ingredients[index]">
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-md-5">
+                                    <InputText class="form-control"
+                                               placeholder="Ingredient name"
+                                               @bind-Value="Model.Ingredients[index].Name" />
+                                </div>
+
+                                <div class="col-12 col-md-5">
+                                    <InputText class="form-control"
+                                               placeholder="Quantity (e.g. 1 cup, a pinch)"
+                                               @bind-Value="Model.Ingredients[index].Quantity" />
+                                </div>
+
+                                <div class="col-12 col-md-2 d-flex justify-content-end">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => RemoveIngredient(index)">
+                                        Remove
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+            <button class="btn btn-primary" type="submit" disabled="@IsSaving">
+                @(IsSaving ? "Saving..." : "Save Recipe")
+            </button>
+
+            <a class="btn btn-outline-secondary" href="/Recipes">Cancel</a>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <div class="col-12">
+                <div class="alert alert-danger">@Error</div>
+            </div>
+        }
+    </div>
+</EditForm>
+
+@code {
+    private bool IsSaving;
+    private string? Error;
+
+    // local preview path after upload
+    private string? PreviewImagePath;
+
+    private RecipeCreateModel Model = new RecipeCreateModel()
+    {
+        Ingredients = new List<IngredientModel>
+        {
+            new IngredientModel() // start with one row
+        }
+    };
+
+    protected override void OnInitialized()
+    {
+        TitleService.Title = "Enter Recipe"; 
+    }
+
+    private void AddIngredient()
+    {
+        Model.Ingredients.Add(new IngredientModel());
+    }
+
+    private void RemoveIngredient(int index)
+    {
+        if (index >= 0 && index < Model.Ingredients.Count)
+            Model.Ingredients.RemoveAt(index); //can remove ingredients except the last one, always have one.
+    }
+
+    private async Task OnImageSelected(InputFileChangeEventArgs e)
+    {
+        // Keep it simple: single file, small-ish size limit
+        var file = e.File;
+        if (file is null)
+            return;
+
+        // basic type check
+        if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            Error = "Please select an image file.";
+            return;
+        }
+
+        // Save to wwwroot/uploads/recipes
+        var uploadsDir = Path.Combine(Env.WebRootPath, "uploads", "recipes");
+        Directory.CreateDirectory(uploadsDir);
+
+        var ext = Path.GetExtension(file.Name);
+        var safeFileName = $"{Guid.NewGuid()}{ext}"; //make sure we don't override any existing ones if it's the same file name.
+        var fullPath = Path.Combine(uploadsDir, safeFileName);
+
+        await using var stream = File.Create(fullPath);
+        await file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024).CopyToAsync(stream);
+
+        // Store relative path in the model (what you persist)
+        Model.ImagePath = $"/uploads/recipes/{safeFileName}";
+        PreviewImagePath = Model.ImagePath;
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        Error = null;
+
+        // enforce at least one ingredient with a name
+        var validIngredients = Model.Ingredients
+            .Where(i => !string.IsNullOrWhiteSpace(i.Name))
+            .Select((i, idx) =>
+            {
+                i.SortOrder = idx;
+                return i;
+            })
+            .ToList();
+
+        if (validIngredients.Count == 0)
+        {
+            Error = "Please add at least one ingredient name.";
+            return;
+        }
+
+        Model.Ingredients = validIngredients;
+
+        try
+        {
+            IsSaving = true;
+
+            var newId = await RecipeService.CreateAsync(Model);
+            Nav.NavigateTo($"/recipe/{newId}");
+        }
+        catch (Exception ex)
+        {
+            // keep it simple for screening
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}

@@ -1,0 +1,73 @@
+﻿@using GrandmaRecipes.Application.Contracts
+@using GrandmaRecipes.Application.Models
+@inject IRecipeService RecipeService
+@inject GrandmaRecipes.Web.Services.PageTitleService TitleService
+
+@if (IsLoading)
+{
+    <div class="alert alert-info mt-3">Loading...</div>
+}
+else if (Recipe is null)
+{
+    <div class="alert alert-warning mt-3">Recipe not found.</div>
+}
+else
+{
+    <div class="container mt-4">
+        <h2>@Recipe.Title</h2>
+        @if (!string.IsNullOrWhiteSpace(Recipe.Description))
+        {
+            <p class="text-muted">@Recipe.Description</p>
+        }
+
+        <div class="row g-4 mt-2">
+            <div class="col-12 col-lg-5">
+                @if (!string.IsNullOrWhiteSpace(Recipe.ImagePath))
+                {
+                    <img src="@Recipe.ImagePath" class="img-fluid rounded shadow-sm" style="max-height:200px;" />
+                }
+
+                <h5 class="mt-4">Ingredients</h5>
+                <ul class="list-group">
+                    @foreach (var ing in Recipe.Ingredients.OrderBy(i => i.SortOrder))
+                    {
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span>@ing.Name</span>
+                            @if (!string.IsNullOrWhiteSpace(ing.Quantity))
+                            {
+                                <span class="text-muted">@ing.Quantity</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+
+            <div class="col-12 col-lg-7">
+                <h5>Instructions</h5>
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <pre class="mb-0" style="white-space:pre-wrap; font-family:inherit;">@(Recipe.Instructions ?? "")</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private bool IsLoading = true;
+    private RecipeDetailsDto? Recipe;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        IsLoading = true;
+        Recipe = await RecipeService.GetByIdAsync(Id, CancellationToken.None);
+
+        //set navbar title dynamically
+        TitleService.Title = Recipe?.Title ?? "Recipe Not Found";
+
+        IsLoading = false;
+    }
+}

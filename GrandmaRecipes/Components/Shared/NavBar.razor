@@ -1,0 +1,38 @@
+﻿@inject GrandmaRecipes.Web.Services.PageTitleService TitleService
+
+<header class="navbar navbar-dark bg-dark">
+    <div class="container-fluid d-flex">
+        <a class="navbar-brand me-3" href="/">
+            <span>Grandma Recipes</span>
+
+            @if (!string.IsNullOrWhiteSpace(TitleService.Title))
+            {
+                <span class="text-white-50">:</span>
+                <span class="text-white-50">@TitleService.Title</span>
+            }
+        </a>
+
+        <form class="d-flex flex-grow-1 mx-3" method="get" action="/">
+            <input name="q" class="form-control" placeholder="Search recipes..." />
+            <button type="submit" class="btn btn-outline-light ms-2">Search</button>
+        </form>
+
+        <div class="d-flex ms-auto">
+            <a class="btn btn-primary" href="/create">
+                + Add Recipe
+            </a>
+        </div>
+    </div>
+</header>
+
+@code {
+    protected override void OnInitialized()
+    {
+        TitleService.OnChange += StateHasChanged;
+    }
+
+    public void Dispose()
+    {
+        TitleService.OnChange -= StateHasChanged;
+    }
+}
